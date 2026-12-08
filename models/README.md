@@ -1,55 +1,57 @@
-# モデルの準備
+# Preparing the model
 
-las2_ros2 で使う TensorRT エンジンを、LiteAnyStereoV2 の公開チェックポイントから作る手順です。
-このディレクトリは colcon のビルド対象外です（`COLCON_IGNORE`）。取得・生成したファイル（`.upstream/`、`.venv/`、`checkpoints/`、`onnx/`、`engines/`）は git の管理対象外です。
+English | [日本語](README_ja.md)
 
-## 使用するモデル
+How to build the TensorRT engine used by las2_ros2 from the public LiteAnyStereoV2 checkpoints.
+This directory is excluded from the colcon build (`COLCON_IGNORE`). Fetched and generated files (`.upstream/`, `.venv/`, `checkpoints/`, `onnx/`, `engines/`) are not tracked by git.
 
-| 項目 | 内容 |
+## Model
+
+| Item | Details |
 |---|---|
-| モデル | LiteAnyStereoV2（[TomTomTommi/LiteAnyStereo](https://github.com/TomTomTommi/LiteAnyStereo)、重みは [tomtomtommi/LiteAnyStereoV2](https://huggingface.co/tomtomtommi/LiteAnyStereoV2)） |
-| ライセンス | MIT（コード・重みとも） |
-| サイズ | S / M / L / H（H は反復型） |
+| Model | LiteAnyStereoV2 ([TomTomTommi/LiteAnyStereo](https://github.com/TomTomTommi/LiteAnyStereo); weights at [tomtomtommi/LiteAnyStereoV2](https://huggingface.co/tomtomtommi/LiteAnyStereoV2)) |
+| License | MIT (both code and weights) |
+| Sizes | S / M / L / H (H is iterative) |
 
-`export_onnx.sh` は再現性のため、上流のコミットと Hugging Face のリビジョンを固定して取得します。
+For reproducibility, `export_onnx.sh` fetches a pinned upstream commit and a pinned Hugging Face revision.
 
-## 必要なもの
+## Requirements
 
-- [uv](https://docs.astral.sh/uv/getting-started/installation/)（ONNX 書き出し用の Python 環境を `.venv/` に作ります。CPU 版 PyTorch を含めて約 1 GB です。システムの Python には何も入れません）
-- `trtexec`（apt の `libnvinfer-bin`）
+- [uv](https://docs.astral.sh/uv/getting-started/installation/) (creates the Python environment for the ONNX export in `.venv/`; about 1 GB including CPU PyTorch; nothing is installed into the system Python)
+- `trtexec` (`libnvinfer-bin` from apt)
 
-## 手順
+## Steps
 
 ```bash
-cd <las2_ros2 のディレクトリ>/models
+cd <las2_ros2 directory>/models
 
-# 1. ONNX を作成（上流のソースとチェックポイントの取得、Python 環境の作成、書き出し、PyTorch との比較）
+# 1. Create the ONNX (fetch the upstream source and checkpoint, create the Python environment, export, compare with PyTorch)
 ./export_onnx.sh m
 #   -> onnx/las2_m_480x864.onnx
 
-# 2. TensorRT エンジンに変換（FP16）
+# 2. Convert to a TensorRT engine (FP16)
 ./build_engine.sh onnx/las2_m_480x864.onnx
 #   -> engines/las2_m_480x864_fp16.engine
 
-# 3. 生成したエンジンを指定して起動
+# 3. Launch with the generated engine
 ros2 launch las2_ros2 las2.launch.py \
-  engine_path:=<las2_ros2 のディレクトリ>/models/engines/las2_m_480x864_fp16.engine
+  engine_path:=<las2_ros2 directory>/models/engines/las2_m_480x864_fp16.engine
 ```
 
-- `export_onnx.sh` の最後に、上流の `verify_onnx.py` が ONNX と PyTorch の出力差を表示します（`allclose(1e-4): True` なら一致）。
-- 解像度は `--height` / `--width` で変えられます（32 の倍数）。既定の 480×864 では、D405 / D435i の 848×480 は縮小せずに推論でき、Gemini 305 の 1280×800 は 768×480 に縮小されます。
-- エンジンは GPU と TensorRT のバージョンに依存します。実行する PC 上で作成し、GPU や TensorRT を変えたら作り直してください。
+- At the end of `export_onnx.sh`, the upstream `verify_onnx.py` prints the output difference between ONNX and PyTorch (`allclose(1e-4): True` means they match).
+- The resolution can be changed with `--height` / `--width` (multiples of 32). With the default 480×864, the 848×480 images of the D405 / D435i are processed without downscaling, and the 1280×800 images of the Gemini 305 are downscaled to 768×480.
+- An engine depends on the GPU and the TensorRT version. Build it on the PC that runs it, and rebuild it when the GPU or TensorRT changes.
 
-## サイズごとの目安
+## Per-size reference
 
-RTX 3060 Laptop GPU / TensorRT 10.16 / FP16 / 480×864 での実測値です。
+Measured on an RTX 3060 Laptop GPU / TensorRT 10.16 / FP16 / 480×864.
 
-| サイズ | ONNX | エンジン作成 | ノードの GPU 時間 / フレーム | FP16 と FP32 の視差の差（p99） |
+| Size | ONNX | Engine build | Node GPU time / frame | FP16 vs FP32 disparity difference (p99) |
 |---|---|---|---|---|
-| S | 24 MB | 約 4.5 分 | 9.8 ms | 0.11 px |
-| M | 42 MB | 約 4.5 分 | 12.4 ms | 0.08 px |
-| L | 109 MB | 約 4.5 分 | 19.6 ms | 0.09 px |
-| H | 48 MB | 約 8 分 | 27.5 ms | 0.17 px |
+| S | 24 MB | about 4.5 min | 9.8 ms | 0.11 px |
+| M | 42 MB | about 4.5 min | 12.4 ms | 0.08 px |
+| L | 109 MB | about 4.5 min | 19.6 ms | 0.09 px |
+| H | 48 MB | about 8 min | 27.5 ms | 0.17 px |
 
-- GPU 時間は 848×480 の mono8 入力で、画像の転送から深度・点群の生成までを含みます（ノードのログの `GPU ... ms`）。
-- FP16 と FP32 の差は、同じ入力で TensorRT（FP16）と ONNX Runtime（FP32）の視差を比べたものです。
+- GPU time is for 848×480 mono8 input and covers everything from the image upload to depth and point cloud generation (`GPU ... ms` in the node log).
+- The FP16 vs FP32 difference compares the disparity from TensorRT (FP16) and ONNX Runtime (FP32) on the same input.

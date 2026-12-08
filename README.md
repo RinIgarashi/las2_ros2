@@ -1,28 +1,30 @@
 # las2_ros2
 
-[LiteAnyStereoV2](https://tomtomtommi.github.io/LiteAnyStereoV2/)（LAS2）の TensorRT エンジンでステレオ深度を推定する ROS 2 Humble パッケージです（C++ / CUDA）。
+English | [日本語](README_ja.md)
 
-このリポジトリのほぼ全てのコードはClaude Codeによって作成されています。
+A ROS 2 Humble package (C++ / CUDA) that estimates stereo depth with a [LiteAnyStereoV2](https://tomtomtommi.github.io/LiteAnyStereoV2/) (LAS2) TensorRT engine.
 
-**センサー非依存**: ノードのコードにはカメラ固有の処理がありません。カメラごとの違いは、すべて `config/` の YAML 1 つにまとめています（入力トピック名、rectify 方式、基線長の取得方法、深度レンジなど）。カメラを切り替えるときは、launch 引数 `config_file` で YAML を選ぶだけです。
+Almost all of the code in this repository was written by Claude Code.
 
-現時点で用意している設定は次のとおりです。
+**Sensor agnostic**: the node code contains nothing specific to a camera. Everything that differs between cameras lives in a single YAML file under `config/` (input topic names, rectification method, how the baseline is obtained, depth range, and so on). To switch cameras, select a YAML file with the launch argument `config_file`.
 
-| カメラ | `config_file` |
+The following configurations are currently provided.
+
+| Camera | `config_file` |
 |---|---|
 | RealSense D405 | `d405.yaml` |
-| RealSense D435i / D435 | `d435i.yaml`（IMU は使わないので D435 にもそのまま使えます） |
+| RealSense D435i / D435 | `d435i.yaml` (the IMU is not used, so it also works as is for the D435) |
 | Orbbec Gemini 305 | `gemini305.yaml` |
 
-| 項目 | 内容 |
+| Item | Details |
 |---|---|
-| 動作環境 | Ubuntu 22.04 / ROS 2 Humble / CUDA 12.9 / TensorRT 10.16 |
-| 入力 | 左右画像（`mono8` / `rgb8` / `bgr8` / `rgba8` / `bgra8`）と左右の `CameraInfo` |
-| 出力 | 深度画像（`32FC1`［m］または `16UC1`［mm］）、深度用 `CameraInfo`、XYZRGB 点群 |
+| Environment | Ubuntu 22.04 / ROS 2 Humble / CUDA 12.9 / TensorRT 10.16 |
+| Input | Left and right images (`mono8` / `rgb8` / `bgr8` / `rgba8` / `bgra8`) and left and right `CameraInfo` |
+| Output | Depth image (`32FC1` [m] or `16UC1` [mm]), `CameraInfo` for the depth image, XYZRGB point cloud |
 
-カメラドライバはこの launch では起動しません。別途起動してください。
+This launch file does not start the camera driver. Start it separately.
 
-## ビルド
+## Build
 
 ```bash
 cd <workspace>
@@ -31,128 +33,128 @@ colcon build --packages-select las2_ros2 --cmake-args -DCMAKE_BUILD_TYPE=Release
 source install/setup.bash
 ```
 
-- CUDA アーキテクチャの既定は `86`（RTX 30 系）です。別の GPU では `-DCMAKE_CUDA_ARCHITECTURES=89` のように指定してください。
-- TensorRT は apt 版（`libnvinfer-dev`）を自動で検出します。それ以外の場所にある場合は `-DTENSORRT_ROOT=...` を指定してください。
+- The default CUDA architecture is `86` (RTX 30 series). For other GPUs, set it with e.g. `-DCMAKE_CUDA_ARCHITECTURES=89`.
+- TensorRT from apt (`libnvinfer-dev`) is detected automatically. If it is installed elsewhere, pass `-DTENSORRT_ROOT=...`.
 
-## TensorRT エンジン
+## TensorRT engine
 
-エンジンのパスは launch 引数 `engine_path` で渡します（必須）。
-エンジンは TensorRT のバージョンと GPU に依存するため、実行する PC 上で作成する必要があります。
-公開チェックポイントからの ONNX の書き出しとエンジンへの変換は、[models/README.md](models/README.md) の手順で行えます（S / M / L / H の各サイズに対応）。
+Pass the engine path with the launch argument `engine_path` (required).
+An engine depends on the TensorRT version and the GPU, so it must be built on the PC that runs it.
+Exporting ONNX from the public checkpoints and converting it to an engine are covered in [models/README.md](models/README.md) (sizes S / M / L / H are supported).
 
-- エンジンの入出力は `left`, `right`（0〜255 の RGB。正規化はモデル内で行う）→ `disparity` です。
-- 入力画像は、アスペクト比を保ったままエンジンの解像度に縮小し（拡大はしない）、中央に置いて周囲を端の画素でパディングしてから推論します。深度は入力と同じ解像度で返します。
-- モノクロ画像（IR）は 3 チャンネルに複製して入力します。
-- モデルが扱える視差は、エンジンの解像度で最大 192 画素です。測れる最短距離はおよそ fx × 基線長 ÷ 192 です（fx はエンジンの解像度に縮小した後の値）。例: D405（848×480、基線長 18 mm）は約 4 cm、D435i（848×480、基線長 50 mm）は約 11 cm。
+- The engine takes `left` and `right` (RGB in 0–255; normalization is done inside the model) and outputs `disparity`.
+- Input images are downscaled to the engine resolution with the aspect ratio preserved (never upscaled), centered, and padded by replicating the edge pixels before inference. Depth is returned at the input resolution.
+- Monochrome (IR) images are replicated to 3 channels.
+- The model handles disparities up to 192 pixels at the engine resolution. The minimum measurable distance is about fx × baseline ÷ 192, where fx is the value after scaling to the engine resolution. Examples: about 4 cm for the D405 (848×480, 18 mm baseline) and about 11 cm for the D435i (848×480, 50 mm baseline).
 
-## 起動
+## Running
 
-ターミナル 1 でカメラドライバを、ターミナル 2 でこのパッケージのノードを起動します。
+Start the camera driver in terminal 1 and this package's node in terminal 2.
 
-### ターミナル 1：カメラドライバ
+### Terminal 1: camera driver
 
-**RealSense D405 / D435i**：realsense-ros の `realsense2_camera` を、左右の IR（infra1 / infra2）を有効にして起動します。
+**RealSense D405 / D435i**: start `realsense2_camera` from realsense-ros with the left and right IR streams (infra1 / infra2) enabled.
 
 ```bash
 ros2 launch realsense2_camera rs_launch.py enable_infra1:=true enable_infra2:=true
 ```
 
-D435i の IR 画像にはプロジェクタのドットパターンが写ります。オフにする場合は、起動中に `ros2 param set /camera/camera depth_module.emitter_enabled 0` を実行します。
+The D435i IR images show the projector's dot pattern. To turn it off, run `ros2 param set /camera/camera depth_module.emitter_enabled 0` while the camera is running.
 
-**Orbbec Gemini 305**：OrbbecSDK_ROS2 の `orbbec_camera` を、左右カラーのプリセットで起動します。
+**Orbbec Gemini 305**: start `orbbec_camera` from OrbbecSDK_ROS2 with the dual color preset.
 
 ```bash
 ros2 launch orbbec_camera gemini_301_series.launch.py config_file_path:=gemini305_dual_color.yaml
 ```
 
-Gemini 305 の左右画像は rectify されていないため、ノード内で歪み補正と rectify を行います（`rectify.mode: stereo_rectify`）。左右カメラの位置関係はドライバが配信する TF から取得します。
+The Gemini 305 left and right images are not rectified, so the node undistorts and rectifies them (`rectify.mode: stereo_rectify`). The relative pose of the left and right cameras is taken from the TF published by the driver.
 
-### ターミナル 2：las2_ros2
+### Terminal 2: las2_ros2
 
-`config_file` はカメラに合わせて選びます（冒頭の表を参照）。
+Choose `config_file` for your camera (see the table at the top).
 
 ```bash
 ros2 launch las2_ros2 las2.launch.py config_file:=d405.yaml \
-  engine_path:=<las2_ros2 のディレクトリ>/models/engines/las2_m_480x864_fp16.engine
+  engine_path:=<las2_ros2 directory>/models/engines/las2_m_480x864_fp16.engine
 ```
 
-### launch 引数
+### Launch arguments
 
-| 引数 | 既定値 | 説明 |
+| Argument | Default | Description |
 |---|---|---|
-| `engine_path` | （必須） | TensorRT エンジンのファイル |
-| `config_file` | `d405.yaml` | パラメータ YAML。ファイル名だけならこのパッケージの `config/` から探し、パスならそのファイルを使う |
-| `output_namespace` | `las2` | このノードと配信トピックの名前空間 |
+| `engine_path` | (required) | TensorRT engine file |
+| `config_file` | `d405.yaml` | Parameter YAML. A bare file name is looked up in this package's `config/`; a path is used as is |
+| `output_namespace` | `las2` | Namespace of this node and its published topics |
 
-### トピック（`output_namespace:=las2` の場合）
+### Topics (with `output_namespace:=las2`)
 
-| 方向 | トピック | 型 |
+| Direction | Topic | Type |
 |---|---|---|
-| 購読 | YAML の `input_topics.left_image`, `input_topics.right_image` | `sensor_msgs/Image` |
-| 購読 | YAML の `input_topics.left_camera_info`, `input_topics.right_camera_info` | `sensor_msgs/CameraInfo` |
-| 購読 | YAML の `input_topics.color_image`, `input_topics.color_camera_info`（`pointcloud.color.source: camera` のときだけ） | `sensor_msgs/Image`, `sensor_msgs/CameraInfo` |
-| 配信 | `/las2/depth/image` | `sensor_msgs/Image`（`32FC1`：無効値 NaN／`16UC1`：無効値 0） |
-| 配信 | `/las2/depth/camera_info` | `sensor_msgs/CameraInfo`（rectify 後の左カメラ） |
-| 配信 | `/las2/points` | `sensor_msgs/PointCloud2`（organized XYZRGB、購読者がいるときだけ生成） |
+| Subscribe | `input_topics.left_image`, `input_topics.right_image` in the YAML | `sensor_msgs/Image` |
+| Subscribe | `input_topics.left_camera_info`, `input_topics.right_camera_info` in the YAML | `sensor_msgs/CameraInfo` |
+| Subscribe | `input_topics.color_image`, `input_topics.color_camera_info` in the YAML (only with `pointcloud.color.source: camera`) | `sensor_msgs/Image`, `sensor_msgs/CameraInfo` |
+| Publish | `/las2/depth/image` | `sensor_msgs/Image` (`32FC1`: invalid = NaN / `16UC1`: invalid = 0) |
+| Publish | `/las2/depth/camera_info` | `sensor_msgs/CameraInfo` (rectified left camera) |
+| Publish | `/las2/points` | `sensor_msgs/PointCloud2` (organized XYZRGB, generated only while there is a subscriber) |
 
-推論がカメラのフレームレートに追いつかない場合は、古いフレームを捨てて常に最新のペアを処理します。処理状況（出力レート、ドロップ数、GPU 時間、遅延）は `stats_period` 秒ごとにログへ出力します。
+If inference cannot keep up with the camera frame rate, old frames are dropped and the latest pair is always processed. Processing statistics (output rate, drop count, GPU time, latency) are logged every `stats_period` seconds.
 
-## パラメータ（config/*.yaml）
+## Parameters (config/*.yaml)
 
-ノードのパラメータは `engine_path` を除き、すべて YAML で設定します。コード側には既定値がありません。
-YAML にキーが欠けていたり型が違っていたりすると、起動時にエラーで止まります。浮動小数点の値は `1.0` のように小数点付きで書いてください。
+All node parameters except `engine_path` are set in the YAML. The code has no default values.
+If a key is missing from the YAML or has the wrong type, the node stops with an error at startup. Write floating-point values with a decimal point, such as `1.0`.
 
-| パラメータ | 説明 |
+| Parameter | Description |
 |---|---|
-| `engine_path` | エンジンファイル。PC ごとに異なるため YAML には書かず、launch 引数で渡します |
-| `input_topics.left_image`, `input_topics.right_image` | 購読する左右画像のトピック名（絶対名） |
-| `input_topics.left_camera_info`, `input_topics.right_camera_info` | 購読する左右 CameraInfo のトピック名（絶対名） |
-| `input_topics.color_image`, `input_topics.color_camera_info` | 点群の色に使うカラーカメラの画像と CameraInfo のトピック名（`pointcloud.color.source: camera` のときだけ使用。それ以外は `""`） |
-| `warmup_iterations` | 起動時に行うダミー推論の回数 |
-| `rectify.mode` | `none`：入力が rectify 済み（RealSense の `image_rect_raw`）<br>`camera_info`：各 CameraInfo の K, D, R, P で歪み補正と rectify を行う<br>`stereo_rectify`：K, D と、TF から得た左右の外部パラメータを使って `cv::stereoRectify` で R, P を計算する |
-| `baseline.source` | `auto`（右 CameraInfo の P[3] → TF → `fallback_m` の順に試す）/ `camera_info` / `tf` / `param` |
-| `baseline.fallback_m` | 基線長の予備値［m］（0 なら使わない） |
-| `min_depth`, `max_depth` | この範囲外の深度は無効値にする［m］ |
-| `remove_invisible` | 右画像の外側に対応点が落ちる画素を無効にする |
+| `engine_path` | Engine file. It differs per PC, so it is not written in the YAML but passed as a launch argument |
+| `input_topics.left_image`, `input_topics.right_image` | Left and right image topics to subscribe to (absolute names) |
+| `input_topics.left_camera_info`, `input_topics.right_camera_info` | Left and right CameraInfo topics to subscribe to (absolute names) |
+| `input_topics.color_image`, `input_topics.color_camera_info` | Image and CameraInfo topics of the color camera used to color the point cloud (used only with `pointcloud.color.source: camera`; otherwise `""`) |
+| `warmup_iterations` | Number of dummy inferences at startup |
+| `rectify.mode` | `none`: the input is already rectified (RealSense `image_rect_raw`)<br>`camera_info`: undistort and rectify with K, D, R, P from each CameraInfo<br>`stereo_rectify`: compute R, P with `cv::stereoRectify` from K, D and the left/right extrinsics from TF |
+| `baseline.source` | `auto` (tries right CameraInfo P[3] → TF → `fallback_m` in this order) / `camera_info` / `tf` / `param` |
+| `baseline.fallback_m` | Fallback baseline [m] (not used if 0) |
+| `min_depth`, `max_depth` | Depths outside this range are set to invalid [m] |
+| `remove_invisible` | Invalidate pixels whose match falls outside the right image |
 | `depth_encoding` | `32FC1` / `16UC1` |
-| `publish_pointcloud`, `pointcloud.decimation` | 点群を出力するか、および間引き率 |
-| `pointcloud.color.source` | 点群の色の取得元。`left_image`：左の入力画像 / `camera`：別のカラーカメラ（下の「点群の色」を参照） |
-| `pointcloud.color.max_time_diff` | `camera` のとき、ステレオ画像とカラー画像の時刻差の上限［s］。超えたフレームは左の入力画像の色を使う |
-| `frame_id_override` | 出力の `frame_id`（空なら左画像の `frame_id` を使う） |
-| `sync.queue_size`, `sync.slop` | 左右画像の ApproximateTime 同期の設定 |
-| `qos.reliability`, `qos.depth` | 購読側の QoS（`best_effort` なら reliable / best_effort どちらの配信側とも接続できる） |
-| `stats_period` | 処理状況をログに出す間隔［s］（0 で無効） |
+| `publish_pointcloud`, `pointcloud.decimation` | Whether to publish the point cloud, and its decimation factor |
+| `pointcloud.color.source` | Where point colors come from. `left_image`: the left input image / `camera`: a separate color camera (see "Point cloud colors" below) |
+| `pointcloud.color.max_time_diff` | With `camera`, the maximum time difference between the stereo and color images [s]. Frames that exceed it use the colors of the left input image |
+| `frame_id_override` | Output `frame_id` (if empty, the left image's `frame_id` is used) |
+| `sync.queue_size`, `sync.slop` | ApproximateTime synchronization settings for the left and right images |
+| `qos.reliability`, `qos.depth` | Subscriber QoS (`best_effort` connects to both reliable and best_effort publishers) |
+| `stats_period` | Interval for logging processing statistics [s] (0 disables) |
 
-採用した基線長と、その取得元は起動時にログへ出力されます。RealSense（D405 / D435i）の場合は `infra2/camera_info` の P[3] から、Gemini 305 の場合は rectify に使った TF の外部パラメータから取得します。
+The baseline in use and where it came from are logged at startup. For RealSense (D405 / D435i) it comes from P[3] of `infra2/camera_info`; for the Gemini 305 it comes from the TF extrinsics used for rectification.
 
-### 点群の色
+### Point cloud colors
 
-点群の各点の色は、`pointcloud.color.source` で選んだ画像から取ります。
+The color of each point is taken from the image selected by `pointcloud.color.source`.
 
-| `source` | 色の取り方 | 使う設定 |
+| `source` | How colors are taken | Used by |
 |---|---|---|
-| `left_image` | 左の入力画像（rectify 後）の同じ画素の色。入力がモノクロなら灰色になる | `gemini305.yaml`（左右カラーのステレオ） |
-| `camera` | 点をカラーカメラの画像に投影し、その画素の色を取る。カラーカメラの K, D は CameraInfo から、左カメラとの位置関係は TF から取得する | `d405.yaml`, `d435i.yaml`（IR はモノクロで、カラーは別ストリーム） |
+| `left_image` | Color of the same pixel in the left input image (after rectification). Gray if the input is monochrome | `gemini305.yaml` (color stereo pair) |
+| `camera` | Each point is projected into the color camera image and takes that pixel's color. The color camera's K, D come from its CameraInfo, and its pose relative to the left camera comes from TF | `d405.yaml`, `d435i.yaml` (IR is monochrome; color is a separate stream) |
 
-`camera` の場合の動作は次のとおりです。
+With `camera`:
 
-- カラーカメラに写らない点（画角の外、手前の物体に隠れる点）は削除せず、左の入力画像の色（IR なら灰色）のまま残します。
-- カラー画像はステレオ画像と同期させず、時刻が最も近いものを使います。カラーカメラがローリングシャッターの場合（D435i など）や時刻がずれている場合は、動いている物体の色が少しずれることがあります。
-- 対応する歪みモデルは `plumb_bob` と `rational_polynomial` です。
+- Points not visible to the color camera (outside its field of view, or hidden behind closer objects) are not removed; they keep the color of the left input image (gray for IR).
+- The color image is not synchronized with the stereo images; the one closest in time is used. If the color camera has a rolling shutter (e.g. the D435i) or the timestamps are offset, colors on moving objects may be slightly off.
+- Supported distortion models are `plumb_bob` and `rational_polynomial`.
 
-### 新しいカメラを追加する
+### Adding a new camera
 
-`config/d405.yaml` をコピーし、`input_topics.*`、`rectify.mode`、`baseline.*`、`pointcloud.color.*`、深度レンジを調整します。
-`config/` に置いた場合はパッケージを再ビルドすると `config_file:=<ファイル名>` で選べます。任意の場所に置いて `config_file:=/path/to/my.yaml` と指定することもできます。
+Copy `config/d405.yaml` and adjust `input_topics.*`, `rectify.mode`, `baseline.*`, `pointcloud.color.*` and the depth range.
+If you put it in `config/`, rebuild the package and select it with `config_file:=<file name>`. You can also put it anywhere and pass `config_file:=/path/to/my.yaml`.
 
-## ライセンス
+## License
 
-このパッケージは MIT License です（`LICENSE`）。
-LiteAnyStereoV2 のコードと重みも MIT License です。これらはこのリポジトリには含めず、`models/export_onnx.sh` が上流から取得します。
+This package is licensed under the MIT License (`LICENSE`).
+The LiteAnyStereoV2 code and weights are also under the MIT License. They are not included in this repository; `models/export_onnx.sh` fetches them from upstream.
 
-## 引用
+## Citation
 
-LiteAnyStereoV2 を研究で使う場合は、上流の論文を引用してください（上流の README より）。
+If you use LiteAnyStereoV2 in your research, please cite the upstream paper (from the upstream README).
 
 ```bibtex
 @article{jing2026litestereov2,
