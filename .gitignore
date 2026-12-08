@@ -1,0 +1,15 @@
+# Models are downloaded / generated per machine and are large
+*.engine
+*.plan
+*.onnx
+*.pth
+models/.upstream/
+models/.venv/
+
+# colcon (in case the package is built in place)
+build/
+install/
+log/
+
+__pycache__/
+*.pyc

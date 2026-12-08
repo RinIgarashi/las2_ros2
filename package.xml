@@ -1,0 +1,35 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>las2_ros2</name>
+  <version>0.1.0</version>
+  <description>
+    Sensor-agnostic ROS 2 Humble node for LiteAnyStereoV2 stereo depth estimation
+    (TensorRT 10 / CUDA 12). All camera specific settings live in a single config YAML.
+  </description>
+  <maintainer email="158829724+RinIgarashi@users.noreply.github.com">RinIgarashi</maintainer>
+  <license>MIT</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <depend>rclcpp</depend>
+  <depend>rclcpp_components</depend>
+  <depend>sensor_msgs</depend>
+  <depend>geometry_msgs</depend>
+  <depend>message_filters</depend>
+  <depend>tf2</depend>
+  <depend>tf2_ros</depend>
+  <depend>libopencv-dev</depend>
+  <!-- CUDA 12.x and TensorRT 10.x (libnvinfer-dev) are expected to be installed system-wide. -->
+
+  <exec_depend>ament_index_python</exec_depend>
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+
+  <test_depend>ament_lint_auto</test_depend>
+  <test_depend>ament_lint_common</test_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

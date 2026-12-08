@@ -1,0 +1,51 @@
+# Intel RealSense D405 (realsense2_camera 4.x)
+# Driver: ros2 launch realsense2_camera rs_launch.py enable_infra1:=true enable_infra2:=true
+# Input : infra1 / infra2 image_rect_raw (already rectified)
+# D405 has no IR projector; it is a short-range camera (~7 cm - 50 cm optimal).
+#
+# engine_path is machine specific and is NOT set here: pass it with the launch argument
+#   ros2 launch las2_ros2 las2.launch.py engine_path:=/path/to/model.engine
+/**:
+  ros__parameters:
+    # ---- input ----
+    input_topics:                    # absolute topic names of the camera driver
+      left_image: "/camera/camera/infra1/image_rect_raw"
+      left_camera_info: "/camera/camera/infra1/camera_info"
+      right_image: "/camera/camera/infra2/image_rect_raw"
+      right_camera_info: "/camera/camera/infra2/camera_info"
+      color_image: "/camera/camera/color/image_raw"           # used by pointcloud.color.source: camera
+      color_camera_info: "/camera/camera/color/camera_info"
+    sync:
+      queue_size: 5
+      slop: 0.005                    # [s] max left/right stamp difference
+    qos:
+      reliability: "best_effort"     # best_effort matches both reliable and best_effort publishers
+      depth: 2
+
+    # ---- model ----
+    # Input images are resized (aspect-preserving) to the engine resolution, padded to its size,
+    # and the depth is returned at input resolution.
+    warmup_iterations: 3
+
+    # ---- geometry ----
+    rectify:
+      mode: "none"                   # none | camera_info | stereo_rectify
+    baseline:
+      source: "auto"                 # auto: right CameraInfo P[3] -> TF -> fallback_m
+      fallback_m: 0.018              # D405 nominal baseline [m]
+    min_depth: 0.05                  # [m]
+    max_depth: 2.0                   # [m]
+
+    # ---- output ----
+    depth_encoding: "16UC1"          # 16UC1 [mm, 0 invalid] (same as realsense-ros) | 32FC1 [m, NaN invalid]
+    remove_invisible: true           # drop pixels whose match falls outside the right image
+    publish_pointcloud: true         # organized XYZRGB
+    pointcloud:
+      decimation: 1
+      color:
+        # infra1/infra2 are mono: color the cloud from the color stream (same imager as infra1,
+        # but unrectified). Points it cannot see keep the gray infra1 value.
+        source: "camera"             # left_image | camera
+        max_time_diff: 0.05          # [s] max stamp difference stereo pair <-> color image
+    frame_id_override: ""            # empty: use the left image frame_id
+    stats_period: 5.0                # [s] status log interval, 0 disables

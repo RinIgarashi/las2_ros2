@@ -1,0 +1,10 @@
+# Python packages for export_onnx.sh (installed into models/.venv with uv).
+# torch is pinned to a CPU build whose TorchScript ONNX exporter (dynamo=False, used by
+# LiteAnyStereo export_onnx.py) is verified with this package.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.8.0+cpu
+timm==1.0.31
+numpy==2.2.6
+onnx==1.23.2
+onnxsim==0.7.3
+onnxruntime==1.23.2

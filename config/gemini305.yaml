@@ -1,0 +1,50 @@
+# Orbbec Gemini 305 (orbbec_camera 2.x, "Dual Color Streams" preset)
+# Driver: ros2 launch orbbec_camera gemini_301_series.launch.py config_file_path:=gemini305_dual_color.yaml
+# Input : left_color / right_color image_raw (rgb8, NOT rectified, rational_polynomial distortion)
+# The driver publishes R = I, P = K and no Tx in CameraInfo, so the stereo pair is rectified in
+# this node from K, D and the TF between the two optical frames (rectify.mode: stereo_rectify).
+#
+# engine_path is machine specific and is NOT set here: pass it with the launch argument
+#   ros2 launch las2_ros2 las2.launch.py config_file:=gemini305.yaml engine_path:=/path/to/model.engine
+/**:
+  ros__parameters:
+    # ---- input ----
+    input_topics:                    # absolute topic names of the camera driver
+      left_image: "/camera/left_color/image_raw"
+      left_camera_info: "/camera/left_color/camera_info"
+      right_image: "/camera/right_color/image_raw"
+      right_camera_info: "/camera/right_color/camera_info"
+      color_image: ""                # unused (pointcloud.color.source: left_image)
+      color_camera_info: ""
+    sync:
+      queue_size: 5
+      slop: 0.005                    # [s] max left/right stamp difference
+    qos:
+      reliability: "best_effort"     # best_effort matches both reliable and best_effort publishers
+      depth: 2
+
+    # ---- model ----
+    # Input images are resized (aspect-preserving) to the engine resolution, padded to its size,
+    # and the depth is returned at input resolution.
+    warmup_iterations: 3
+
+    # ---- geometry ----
+    rectify:
+      mode: "stereo_rectify"         # none | camera_info | stereo_rectify
+    baseline:
+      source: "auto"                 # stereo_rectify: from the TF extrinsics used for rectification
+      fallback_m: 0.018              # Gemini 305 nominal baseline [m]
+    min_depth: 0.05                  # [m]
+    max_depth: 2.0                   # [m]
+
+    # ---- output ----
+    depth_encoding: "16UC1"          # 16UC1 [mm, 0 invalid] | 32FC1 [m, NaN invalid]
+    remove_invisible: true           # drop pixels whose match falls outside the right image
+    publish_pointcloud: true         # organized XYZRGB
+    pointcloud:
+      decimation: 1
+      color:
+        source: "left_image"         # the stereo input is already color
+        max_time_diff: 0.05          # [s] (used by source: camera only)
+    frame_id_override: ""            # empty: use the left image frame_id
+    stats_period: 5.0                # [s] status log interval, 0 disables
